@@ -1,0 +1,173 @@
+use crate::time_engine::{PauseReason, TimeEngine};
+use std::time::Duration;
+
+pub struct Session {
+    id: u32,
+    device_id: u32,
+    time: TimeEngine,
+    download_kbps: u32,
+    upload_kbps: u32,
+}
+
+impl Session {
+    pub fn new(
+        id: u32,
+        device_id: u32,
+        paid_time: Duration,
+        download_kbps: u32,
+        upload_kbps: u32,
+    ) -> Self {
+        Self {
+            id,
+            device_id,
+            time: TimeEngine::with_remaining(paid_time),
+            download_kbps,
+            upload_kbps,
+        }
+    }
+
+    pub fn remaining(&self) -> Duration {
+        self.time.remaining()
+    }
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+    pub fn device_id(&self) -> u32 {
+        self.device_id
+    }
+    pub fn download_kbps(&self) -> u32 {
+        self.download_kbps
+    }
+    pub fn upload_kbps(&self) -> u32 {
+        self.upload_kbps
+    }
+    pub fn is_active(&self) -> bool {
+        !self.time.is_finished() && !self.time.is_paused()
+    }
+
+    pub fn add_time(&mut self, amount: Duration) {
+        self.time.add(amount);
+    }
+    pub fn tick(&mut self, elapsed: Duration) {
+        self.time.tick(elapsed);
+    }
+    pub fn change_device(&mut self, device_id: u32) {
+        self.device_id = device_id;
+    }
+    pub fn pause(&mut self, pause_reason: PauseReason) {
+        self.time.pause(pause_reason);
+    }
+    pub fn resume(&mut self, pause_reason: PauseReason) {
+        self.time.resume(pause_reason);
+    }
+    pub fn set_speed(&mut self, download_kbps: u32, upload_kbps: u32) {
+        self.download_kbps = download_kbps;
+        self.upload_kbps = upload_kbps;
+    }
+}
+#[cfg(test)]
+mod tests {
+
+    use super::*;
+
+    fn sample_session() -> Session {
+        Session::new(7, 3, Duration::from_hours(1), 5000, 2000)
+    }
+
+    #[test]
+    fn a_new_session_remembers_everything() {
+        let session = sample_session();
+        assert_eq!(session.id(), 7);
+        assert_eq!(session.device_id(), 3);
+        assert_eq!(session.remaining(), Duration::from_hours(1));
+        assert_eq!(session.download_kbps(), 5000);
+        assert_eq!(session.upload_kbps(), 2000);
+        assert!(session.is_active());
+    }
+
+    #[test]
+    fn paying_again_adds_to_what_is_left() {
+        let mut session = sample_session();
+        session.tick(Duration::from_mins(40));
+        assert_eq!(session.remaining(), Duration::from_mins(20));
+        assert!(session.is_active());
+        session.add_time(Duration::from_hours(2));
+        assert_eq!(session.remaining(), Duration::from_mins(140));
+        assert!(session.is_active());
+    }
+
+    #[test]
+    fn paying_after_zero_continues_the_session() {
+        let mut session = Session::new(1, 1, Duration::from_mins(30), 10000, 5000);
+        session.tick(Duration::from_mins(45));
+        assert!(!session.is_active());
+        session.add_time(Duration::from_hours(3));
+        assert!(session.is_active());
+        assert_eq!(session.remaining(), Duration::from_hours(3));
+    }
+
+    #[test]
+    fn pausing_keeps_time() {
+        let mut session = sample_session();
+        session.pause(PauseReason::Away);
+        assert!(!session.is_active());
+        session.tick(Duration::from_mins(40));
+        assert_eq!(session.remaining(), Duration::from_hours(1));
+        session.resume(PauseReason::Away);
+        session.tick(Duration::from_mins(20));
+        assert_eq!(session.remaining(), Duration::from_mins(40));
+    }
+
+    #[test]
+    fn resuming_during_an_outage_still_waits() {
+        let mut session = sample_session();
+        session.pause(PauseReason::Away);
+        session.tick(Duration::from_mins(40));
+        assert_eq!(session.remaining(), Duration::from_hours(1));
+        session.pause(PauseReason::InternetDown);
+        session.tick(Duration::from_mins(40));
+        assert_eq!(session.remaining(), Duration::from_hours(1));
+        session.resume(PauseReason::Away);
+        session.tick(Duration::from_mins(40));
+        assert_eq!(session.remaining(), Duration::from_hours(1));
+        session.resume(PauseReason::InternetDown);
+        session.tick(Duration::from_mins(20));
+        assert_eq!(session.remaining(), Duration::from_mins(40));
+    }
+
+    #[test]
+    fn a_new_phone_changes_only_the_device() {
+        let mut session = sample_session();
+        assert_eq!(session.id(), 7);
+        assert_eq!(session.device_id(), 3);
+        assert_eq!(session.remaining(), Duration::from_hours(1));
+        assert_eq!(session.download_kbps(), 5000);
+        assert_eq!(session.upload_kbps(), 2000);
+        assert!(session.is_active());
+        session.change_device(9);
+        assert_eq!(session.id(), 7);
+        assert_eq!(session.device_id(), 9);
+        assert_eq!(session.remaining(), Duration::from_hours(1));
+        assert_eq!(session.download_kbps(), 5000);
+        assert_eq!(session.upload_kbps(), 2000);
+        assert!(session.is_active());
+    }
+
+    #[test]
+    fn a_new_speed_changes_both_ways() {
+        let mut session = sample_session();
+        assert_eq!(session.id(), 7);
+        assert_eq!(session.device_id(), 3);
+        assert_eq!(session.remaining(), Duration::from_hours(1));
+        assert_eq!(session.download_kbps(), 5000);
+        assert_eq!(session.upload_kbps(), 2000);
+        assert!(session.is_active());
+        session.set_speed(10000, 4000);
+        assert_eq!(session.id(), 7);
+        assert_eq!(session.device_id(), 3);
+        assert_eq!(session.remaining(), Duration::from_hours(1));
+        assert_eq!(session.download_kbps(), 10000);
+        assert_eq!(session.upload_kbps(), 4000);
+        assert!(session.is_active());
+    }
+}
