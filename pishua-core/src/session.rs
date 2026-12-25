@@ -1,3 +1,5 @@
+use chrono::NaiveDate;
+
 use crate::time_engine::{PauseReason, TimeEngine};
 use std::time::Duration;
 
@@ -7,6 +9,7 @@ pub struct Session {
     time: TimeEngine,
     download_kbps: u32,
     upload_kbps: u32,
+    expires_on: NaiveDate,
 }
 
 impl Session {
@@ -16,6 +19,7 @@ impl Session {
         paid_time: Duration,
         download_kbps: u32,
         upload_kbps: u32,
+        expires_on: NaiveDate,
     ) -> Self {
         Self {
             id,
@@ -23,6 +27,7 @@ impl Session {
             time: TimeEngine::with_remaining(paid_time),
             download_kbps,
             upload_kbps,
+            expires_on,
         }
     }
 
@@ -41,12 +46,16 @@ impl Session {
     pub fn upload_kbps(&self) -> u32 {
         self.upload_kbps
     }
+    pub fn expires_on(&self) -> NaiveDate {
+        self.expires_on
+    }
     pub fn is_active(&self) -> bool {
         !self.time.is_finished() && !self.time.is_paused()
     }
 
-    pub fn add_time(&mut self, amount: Duration) {
+    pub fn add_time(&mut self, amount: Duration, expires_on: NaiveDate) {
         self.time.add(amount);
+        self.expires_on = expires_on.max(self.expires_on);
     }
     pub fn tick(&mut self, elapsed: Duration) {
         self.time.tick(elapsed);
@@ -70,8 +79,12 @@ mod tests {
 
     use super::*;
 
+    fn date(year: i32, month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    }
+
     fn sample_session() -> Session {
-        Session::new(7, 3, Duration::from_hours(1), 5000, 2000)
+        Session::new(7, 3, Duration::from_hours(1), 5000, 2000, date(2027, 1, 31))
     }
 
     #[test]
@@ -82,6 +95,7 @@ mod tests {
         assert_eq!(session.remaining(), Duration::from_hours(1));
         assert_eq!(session.download_kbps(), 5000);
         assert_eq!(session.upload_kbps(), 2000);
+        assert_eq!(session.expires_on(), date(2027, 1, 31));
         assert!(session.is_active());
     }
 
@@ -91,17 +105,24 @@ mod tests {
         session.tick(Duration::from_mins(40));
         assert_eq!(session.remaining(), Duration::from_mins(20));
         assert!(session.is_active());
-        session.add_time(Duration::from_hours(2));
+        session.add_time(Duration::from_hours(2), date(2027, 1, 31));
         assert_eq!(session.remaining(), Duration::from_mins(140));
         assert!(session.is_active());
     }
 
     #[test]
     fn paying_after_zero_continues_the_session() {
-        let mut session = Session::new(1, 1, Duration::from_mins(30), 10000, 5000);
+        let mut session = Session::new(
+            1,
+            1,
+            Duration::from_mins(30),
+            10000,
+            5000,
+            date(2027, 1, 31),
+        );
         session.tick(Duration::from_mins(45));
         assert!(!session.is_active());
-        session.add_time(Duration::from_hours(3));
+        session.add_time(Duration::from_hours(3), date(2027, 1, 31));
         assert!(session.is_active());
         assert_eq!(session.remaining(), Duration::from_hours(3));
     }
@@ -169,5 +190,25 @@ mod tests {
         assert_eq!(session.download_kbps(), 10000);
         assert_eq!(session.upload_kbps(), 4000);
         assert!(session.is_active());
+    }
+
+    #[test]
+    fn paying_again_moves_the_date() {
+        let mut session = sample_session();
+        assert!(session.is_active());
+        session.add_time(Duration::from_hours(2), date(2027, 2, 20));
+        assert!(session.is_active());
+        assert_eq!(session.remaining(), Duration::from_hours(3));
+        assert_eq!(session.expires_on(), date(2027, 2, 20));
+    }
+
+    #[test]
+    fn an_earlier_date_never_shortens_it() {
+        let mut session = sample_session();
+        assert!(session.is_active());
+        session.add_time(Duration::from_hours(2), date(2026, 5, 21));
+        assert!(session.is_active());
+        assert_eq!(session.remaining(), Duration::from_hours(3));
+        assert_eq!(session.expires_on(), date(2027, 1, 31));
     }
 }
