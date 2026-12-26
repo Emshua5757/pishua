@@ -19,9 +19,8 @@ impl CoinSlot {
         if let Some(window) = &self.window {
             if window.device_id() == device_id {
                 return Ok(());
-            } else {
-                return Err(CoinSlotError::SlotInUse);
             }
+            return Err(CoinSlotError::SlotInUse);
         }
         self.window = Some(InsertWindow::open(
             device_id,
@@ -47,26 +46,27 @@ impl CoinSlot {
     pub fn tick(&mut self, elapsed: Duration) -> Option<InsertWindow> {
         let window = self.window.as_mut()?;
         window.tick(elapsed);
-        if !window.is_open() {
-            self.window.take()
-        } else {
+        if window.is_open() {
             None
+        } else {
+            self.window.take()
         }
     }
     pub fn close(&mut self, device_id: u32) -> Result<InsertWindow, CoinSlotError> {
-        let Some(window) = &mut self.window else {
+        let Some(mut window) = self.window.take() else {
             return Err(CoinSlotError::NoWindow);
         };
         if window.device_id() == device_id {
             window.close();
-            Ok(self.window.take().unwrap())
+            Ok(window)
         } else {
+            self.window = Some(window);
             Err(CoinSlotError::WrongDevice)
         }
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum CoinSlotError {
     SlotInUse,
     NoWindow,
