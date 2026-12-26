@@ -27,6 +27,9 @@ impl TimeEngine {
             self.remaining = self.remaining.saturating_sub(elapsed);
         }
     }
+    pub fn clear(&mut self) {
+        self.remaining = Duration::ZERO;
+    }
     pub fn pause(&mut self, pause_reason: PauseReason) {
         self.pause_reasons.insert(pause_reason);
     }
@@ -173,5 +176,14 @@ mod tests {
         assert!(!time_engine.is_paused_for(PauseReason::Away));
         assert!(time_engine.is_paused_for(PauseReason::Customer));
         assert!(!time_engine.is_paused_for(PauseReason::InternetDown));
+    }
+    #[test]
+    fn clear_empties_the_time_but_keeps_the_pause() {
+        let mut time_engine = TimeEngine::with_remaining(Duration::from_secs(10));
+        time_engine.pause(PauseReason::InternetDown);
+        assert!(time_engine.is_paused_for(PauseReason::InternetDown));
+        time_engine.clear();
+        assert!(time_engine.is_paused());
+        assert!(time_engine.is_finished());
     }
 }

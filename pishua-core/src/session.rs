@@ -73,6 +73,12 @@ impl Session {
         self.download_kbps = download_kbps;
         self.upload_kbps = upload_kbps;
     }
+
+    pub fn expire(&mut self, today: NaiveDate) {
+        if today > self.expires_on {
+            self.time.clear();
+        }
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -210,5 +216,48 @@ mod tests {
         assert!(session.is_active());
         assert_eq!(session.remaining(), Duration::from_hours(3));
         assert_eq!(session.expires_on(), date(2027, 1, 31));
+    }
+
+    #[test]
+    fn time_lasts_through_the_last_day() {
+        let mut session = sample_session();
+        session.add_time(Duration::from_hours(1), date(2027, 3, 31));
+        assert!(session.is_active());
+        session.expire(date(2027, 3, 31));
+        assert_eq!(session.remaining(), Duration::from_hours(2));
+        session.expire(date(2027, 4, 1));
+        assert_eq!(session.remaining(), Duration::ZERO);
+        assert!(!session.is_active());
+    }
+
+    #[test]
+    fn a_paused_session_expires_too() {
+        let mut session = sample_session();
+        assert!(session.is_active());
+        session.pause(PauseReason::Away);
+        assert!(!session.is_active());
+        assert_eq!(session.remaining(), Duration::from_hours(1));
+        session.expire(date(2027, 2, 1));
+        assert!(!session.is_active());
+        assert!(session.time.is_finished());
+        session.add_time(Duration::from_hours(2), date(2027, 3, 31));
+        assert!(!session.is_active());
+        session.resume(PauseReason::Away);
+        assert!(session.is_active());
+        assert_eq!(session.remaining(), Duration::from_hours(2));
+    }
+
+    #[test]
+    fn paying_after_expiry_gives_only_the_new_time() {
+        let mut session = sample_session();
+        session.expire(date(2027, 2, 3));
+        assert!(!session.is_active());
+        assert!(session.time.is_finished());
+        session.add_time(Duration::from_hours(3), date(2027, 3, 3));
+        session.expire(date(2027, 2, 3));
+        assert!(session.is_active());
+        assert!(!session.time.is_finished());
+        assert_eq!(session.remaining(), Duration::from_hours(3));
+        assert_eq!(session.expires_on(), date(2027, 3, 3));
     }
 }
