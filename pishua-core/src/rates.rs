@@ -8,12 +8,33 @@ pub struct Rate {
 pub struct RateTable {
     rates: Vec<Rate>,
 }
+#[derive(PartialEq, Eq, Debug)]
+pub struct Deal {
+    pub extra_pesos: u32,
+    pub extra_time: Duration,
+}
 
 impl RateTable {
     pub fn new(rates: Vec<Rate>) -> Self {
         Self { rates }
     }
+    pub fn better_deal(&self, pesos: u32, max_extra: u32) -> Option<Deal> {
+        let cache = self.build_cache(pesos + max_extra);
+        for extra in 1..=max_extra as usize {
+            if cache[pesos as usize + extra] > cache[pesos as usize] + cache[extra] {
+                return Some(Deal {
+                    extra_pesos: extra as u32,
+                    extra_time: cache[pesos as usize + extra] - cache[pesos as usize],
+                });
+            }
+        }
+        None
+    }
     pub fn best_time(&self, pesos: u32) -> Duration {
+        self.build_cache(pesos)[pesos as usize]
+    }
+
+    fn build_cache(&self, pesos: u32) -> Vec<Duration> {
         let pesos = pesos as usize;
         let mut cache = vec![Duration::ZERO; pesos + 1];
         for i in 1..=pesos {
@@ -24,7 +45,7 @@ impl RateTable {
                 }
             }
         }
-        cache[pesos]
+        cache
     }
 }
 
@@ -32,21 +53,29 @@ impl RateTable {
 mod tests {
     use super::*;
 
+    fn rates_with(entries: &[(u32, Duration)]) -> RateTable {
+        let mut rates = Vec::new();
+        for &(pesos, time) in entries {
+            rates.push(Rate { pesos, time });
+        }
+        RateTable::new(rates)
+    }
+
+    fn sample_rates() -> RateTable {
+        rates_with(&[
+            (1, Duration::from_mins(10)),
+            (5, Duration::from_hours(1)),
+            (10, Duration::from_hours(2)),
+            (20, Duration::from_hours(5)),
+        ])
+    }
+
     #[test]
     fn check_best_time() {
-        let rates = RateTable::new(vec![
-            Rate {
-                pesos: 1,
-                time: Duration::from_secs(5),
-            },
-            Rate {
-                pesos: 5,
-                time: Duration::from_secs(30),
-            },
-            Rate {
-                pesos: 10,
-                time: Duration::from_secs(65),
-            },
+        let rates = rates_with(&[
+            (1, Duration::from_secs(5)),
+            (5, Duration::from_secs(30)),
+            (10, Duration::from_secs(65)),
         ]);
 
         assert_eq!(rates.best_time(1), Duration::from_secs(5));
@@ -60,23 +89,11 @@ mod tests {
 
     #[test]
     fn biggest_first_is_not_always_best() {
-        let rates = RateTable::new(vec![
-            Rate {
-                pesos: 1,
-                time: Duration::from_mins(10),
-            },
-            Rate {
-                pesos: 5,
-                time: Duration::from_mins(50),
-            },
-            Rate {
-                pesos: 10,
-                time: Duration::from_mins(150),
-            },
-            Rate {
-                pesos: 15,
-                time: Duration::from_mins(240),
-            },
+        let rates = rates_with(&[
+            (1, Duration::from_mins(10)),
+            (5, Duration::from_mins(50)),
+            (10, Duration::from_mins(150)),
+            (15, Duration::from_mins(240)),
         ]);
 
         assert_eq!(rates.best_time(1), Duration::from_mins(10));
@@ -96,51 +113,65 @@ mod tests {
 
     #[test]
     fn leftover_pesos_give_no_time() {
-        let rates = RateTable::new(vec![Rate {
-            pesos: 5,
-            time: Duration::from_hours(1),
-        }]);
+        let rates = rates_with(&[(5, Duration::from_hours(1))]);
 
         assert_eq!(rates.best_time(7), Duration::from_hours(1));
     }
 
     #[test]
     fn zero_peso_rate_is_ignored() {
-        let rates = RateTable::new(vec![
-            Rate {
-                pesos: 0,
-                time: Duration::from_mins(10),
-            },
-            Rate {
-                pesos: 5,
-                time: Duration::from_hours(1),
-            },
-        ]);
+        let rates = rates_with(&[(0, Duration::from_mins(10)), (5, Duration::from_hours(1))]);
 
         assert_eq!(rates.best_time(5), Duration::from_hours(1));
         assert_eq!(rates.best_time(3), Duration::ZERO);
     }
+
     #[test]
     fn zero_pesos_gives_no_time() {
-        let rates = RateTable::new(vec![
-            Rate {
-                pesos: 1,
-                time: Duration::from_mins(10),
-            },
-            Rate {
-                pesos: 5,
-                time: Duration::from_mins(50),
-            },
-            Rate {
-                pesos: 10,
-                time: Duration::from_mins(150),
-            },
-            Rate {
-                pesos: 15,
-                time: Duration::from_mins(240),
-            },
-        ]);
+        let rates = sample_rates();
 
         assert_eq!(rates.best_time(0), Duration::ZERO);
+    }
+
+    #[test]
+    fn five_more_pesos_give_two_extra_hours() {
+        let rates = sample_rates();
+        assert_eq!(
+            rates.better_deal(15, 10),
+            Some(Deal {
+                extra_pesos: 5,
+                extra_time: Duration::from_hours(2)
+            })
+        )
+    }
+
+    #[test]
+    fn no_deal_when_more_pesos_give_the_usual_time() {
+        let rates = sample_rates();
+        assert_eq!(rates.better_deal(0, 10), None);
+        assert_eq!(rates.better_deal(5, 10), None);
+    }
+    #[test]
+    fn a_deal_above_the_limit_is_not_shown() {
+        let rates = sample_rates();
+        assert_eq!(rates.better_deal(10, 9), None);
+        assert_eq!(
+            rates.better_deal(10, 10),
+            Some(Deal {
+                extra_pesos: 10,
+                extra_time: Duration::from_hours(3)
+            })
+        )
+    }
+    #[test]
+    fn leftover_pesos_can_be_completed() {
+        let rates = rates_with(&[(5, Duration::from_hours(1))]);
+        assert_eq!(
+            rates.better_deal(3, 10),
+            Some(Deal {
+                extra_pesos: 2,
+                extra_time: Duration::from_hours(1)
+            })
+        )
     }
 }
