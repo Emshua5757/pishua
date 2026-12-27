@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Device {
     pub id: u32,
     pub mac: String,
@@ -15,7 +15,7 @@ pub struct DeviceRegistry {
     next_id: u32,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum RegistryError {
     ShortNameTaken,
     UnknownDevice,
@@ -61,9 +61,10 @@ impl DeviceRegistry {
         let Some(device) = self.devices.get_mut(&id) else {
             return Err(RegistryError::UnknownDevice);
         };
-        if let Some(owner) = self.by_short_name.get(new_name)
-            && owner != &id
-        {
+        if let Some(owner) = self.by_short_name.get(new_name) {
+            if owner == &id {
+                return Ok(());
+            }
             return Err(RegistryError::ShortNameTaken);
         }
         self.by_short_name.remove(&device.short_name);
