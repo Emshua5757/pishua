@@ -1,0 +1,141 @@
+:root {
+  --main: #2340c4;
+  --main-dark: #172c8c;
+  --paper: #f3f6fc;
+  --card: #ffffff;
+  --ink: #141a33;
+  --soft: #55607f;
+  --line: #dce3f2;
+  --corners: 20px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+  max-width: 480px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.logo {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -.4px;
+  color: var(--main);
+}
+
+h1 {
+  margin-top: 28px;
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -.7px;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.say {
+  margin-top: 10px;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--soft);
+}
+
+/* The big insert coin button */
+.slot {
+  display: block;
+  width: 100%;
+  margin-top: 22px;
+  padding: 0 20px 19px;
+  border: 0;
+  border-radius: var(--corners);
+  background: var(--main);
+  color: #ffffff;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 6px 0 var(--main-dark);
+}
+
+.slot:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 var(--main-dark);
+}
+
+.slot:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.slot svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.slot strong {
+  display: block;
+  margin-top: 8px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -.3px;
+}
+
+.slot small {
+  display: block;
+  margin-top: 3px;
+  font-size: 15px;
+  color: #dbe2ff;
+}
+
+/* The rates */
+.card {
+  margin-top: 28px;
+  padding: 6px 18px;
+  border-radius: var(--corners);
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 58px;
+  border-top: 1px solid var(--line);
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+.row strong {
+  font-size: 19px;
+}
+
+.coin {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 2px solid #98a2b8;
+  border-radius: 50%;
+  background: #d5dae5;
+  color: #2b3350;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.coin.p20 {
+  border: 7px solid #e3c176;
+  font-size: 15px;
+  box-shadow: 0 0 0 1.5px #b08d3f;
+}

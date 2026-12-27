@@ -1,0 +1,8 @@
+<ul class="card">
+  {% for rate in rates %}
+  <li class="row">
+    <span class="coin p{{ rate.pesos }}">{{ rate.pesos }}</span>
+    <strong>{{ rate.time }}</strong>
+  </li>
+  {% endfor %}
+</ul>
