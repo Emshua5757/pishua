@@ -1,22 +1,24 @@
-use std::{collections::HashSet, time::Duration};
+use std::time::Duration;
+
+use enumset::{EnumSet, EnumSetType};
 
 #[derive(Default)]
 pub struct TimeEngine {
     remaining: Duration,
-    pause_reasons: HashSet<PauseReason>,
+    pause_reasons: EnumSet<PauseReason>,
 }
 
 impl TimeEngine {
     pub fn new() -> Self {
         Self {
             remaining: Duration::ZERO,
-            pause_reasons: HashSet::new(),
+            pause_reasons: EnumSet::new(),
         }
     }
     pub fn with_remaining(remaining: Duration) -> Self {
         Self {
             remaining,
-            pause_reasons: HashSet::new(),
+            pause_reasons: EnumSet::new(),
         }
     }
     pub fn add(&mut self, amount: Duration) {
@@ -34,7 +36,7 @@ impl TimeEngine {
         self.pause_reasons.insert(pause_reason);
     }
     pub fn resume(&mut self, pause_reason: PauseReason) {
-        self.pause_reasons.remove(&pause_reason);
+        self.pause_reasons.remove(pause_reason);
     }
     pub fn remaining(&self) -> Duration {
         self.remaining
@@ -43,14 +45,14 @@ impl TimeEngine {
         !self.pause_reasons.is_empty()
     }
     pub fn is_paused_for(&self, pause_reason: PauseReason) -> bool {
-        self.pause_reasons.contains(&pause_reason)
+        self.pause_reasons.contains(pause_reason)
     }
     pub fn is_finished(&self) -> bool {
         self.remaining == Duration::ZERO
     }
 }
 
-#[derive(Copy, Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, EnumSetType)]
 pub enum PauseReason {
     Customer,
     Away,
