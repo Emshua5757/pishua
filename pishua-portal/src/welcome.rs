@@ -30,4 +30,14 @@ mod tests {
         assert!(html.contains("ben"));
         assert!(!html.contains("<b>"));
     }
+
+    #[test]
+    fn is_a_phone_ready_page() {
+        let html = page("Mangga-7").render().unwrap().to_ascii_lowercase();
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("charset=\"utf-8\""));
+        assert!(html.contains("name=\"viewport\""));
+    }
+
+    // No test will be written for layout since I might change the template
 }
