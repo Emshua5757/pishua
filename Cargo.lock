@@ -411,6 +411,7 @@ dependencies = [
  "askama",
  "axum",
  "tokio",
+ "tower",
 ]
 
 [[package]]
