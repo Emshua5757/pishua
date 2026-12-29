@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1>Kumusta, {{ short_name }}!</h1>
-<p class="say">Mao ni ang ngalan sa imong phone</p>
+<h1>{{ words.hello }}, {{ short_name }}!</h1>
+<p class="say">{{ words.your_name }}</p>
 
 <button class="slot" type="button">
   {% include "coin.svg" %}
-  <strong>Maghulog og sensilyo</strong>
-  <small>Insert coin</small>
+  <strong>{{ words.insert_coin }}</strong>
+  <small>{{ words.insert_coin_small }}</small>
 </button>
 
 {% endblock %}

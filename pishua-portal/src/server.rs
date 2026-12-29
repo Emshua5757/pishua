@@ -3,6 +3,7 @@ use axum::Router;
 use axum::response::Html;
 use axum::routing::get;
 
+use crate::language::Language;
 use crate::welcome::WelcomePage;
 
 pub fn app() -> Router {
@@ -13,6 +14,7 @@ async fn show_welcome() -> Html<String> {
     Html(
         WelcomePage {
             short_name: "Mangga-7".to_string(),
+            words: Language::Ceb.words(),
         }
         .render()
         .unwrap(),
