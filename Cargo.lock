@@ -432,6 +432,7 @@ version = "0.1.0"
 dependencies = [
  "askama",
  "axum",
+ "pishua-core",
  "serde",
  "tokio",
  "toml",
