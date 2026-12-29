@@ -1,0 +1,31 @@
+# English. The same keys are in ceb.toml and fil.toml, in the same order.
+lang = "en"
+
+# Every page
+hello = "Hello"
+seconds = "seconds"
+
+# First page
+your_name = "This is your phone's name here"
+insert_coin = "Insert coin"
+insert_coin_small = "Get online right away"
+
+# Coin page
+drop_coins = "Drop your coins"
+closes_in = "Closes in"
+count_restarts = "The count starts over with every coin"
+done = "Done, start my time"
+
+# When someone else is using the coin slot
+slot_busy = "Someone is using the coin slot"
+free_in = "Free in about"
+busy_longer = "Longer if they drop more coins."
+just_a_moment = "Just a moment"
+opens_by_itself = "It opens by itself, no need to refresh"
+
+# Time page
+time_left = "Time left"
+add_time = "Add time"
+time_ran_out = "Your time ran out"
+thank_you = "Thank you"
+drop_again = "Drop another coin to get back online."

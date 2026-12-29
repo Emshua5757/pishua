@@ -1,0 +1,31 @@
+# Filipino. The same keys are in ceb.toml and eng.toml, in the same order.
+lang = "fil"
+
+# Every page
+hello = "Kumusta"
+seconds = "segundo"
+
+# First page
+your_name = "Ito ang pangalan ng phone mo"
+insert_coin = "Maghulog ng barya"
+insert_coin_small = "Insert coin"
+
+# Coin page
+drop_coins = "Ihulog ang barya mo"
+closes_in = "Magsasara sa"
+count_restarts = "Bumabalik ang bilang sa bawat hulog ng barya"
+done = "Tapos na, simulan na"
+
+# When someone else is using the coin slot
+slot_busy = "May gumagamit ng hulugan"
+free_in = "Libre na sa mga"
+busy_longer = "Mas matagal kung maghuhulog pa siya."
+just_a_moment = "Sandali lang"
+opens_by_itself = "Kusa itong magbubukas, huwag nang i-refresh"
+
+# Time page
+time_left = "Natitirang oras"
+add_time = "Magdagdag ng oras"
+time_ran_out = "Ubos na ang oras mo"
+thank_you = "Salamat"
+drop_again = "Maghulog lang ulit para maka-online."

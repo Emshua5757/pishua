@@ -6,7 +6,9 @@ edition = "2024"
 [dependencies]
 askama = "0.16.1"
 axum = "0.8.9"
+serde = { version = "1.0.230", features = ["derive"] }
 tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread"] }
+toml = "1.2.3"
 
 [dev-dependencies]
 tower = { version = "0.5.3", features = ["util"] }

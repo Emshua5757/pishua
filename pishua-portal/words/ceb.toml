@@ -1,0 +1,31 @@
+# Cebuano. The same keys are in fil.toml and eng.toml, in the same order.
+lang = "ceb"
+
+# Every page
+hello = "Kumusta"
+seconds = "segundos"
+
+# First page
+your_name = "Mao ni ang ngalan sa imong phone"
+insert_coin = "Maghulog og sensilyo"
+insert_coin_small = "Insert coin"
+
+# Coin page
+drop_coins = "Ihulog ang imong sensilyo"
+closes_in = "Masira sa"
+count_restarts = "Mobalik ang ihap matag hulog og sensilyo"
+done = "Human na, sugod na"
+
+# When someone else is using the coin slot
+slot_busy = "May naggamit sa hulogan"
+free_in = "Libre na sa mga"
+busy_longer = "Mas dugay kon maghulog pa siya."
+just_a_moment = "Huwat lang kadali"
+opens_by_itself = "Moabli ra ni, ayaw na i-refresh"
+
+# Time page
+time_left = "Nahabilin nga oras"
+add_time = "Dugangi ang oras"
+time_ran_out = "Nahurot na ang imong oras"
+thank_you = "Salamat"
+drop_again = "Maghulog lang og balik para mo-online."
