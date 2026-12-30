@@ -16,7 +16,16 @@ use crate::welcome::WelcomePage;
 pub fn app(portal: SharedPortal) -> Router {
     Router::new()
         .route("/", get(show_welcome))
+        .route("/time", get(tell_time))
         .with_state(portal)
+}
+
+async fn tell_time(
+    State(portal): State<SharedPortal>,
+    ConnectInfo(address): ConnectInfo<SocketAddr>,
+) -> String {
+    let ip = address.ip().to_string();
+    portal.lock().unwrap().remaining(&ip).as_secs().to_string()
 }
 
 async fn show_welcome(
@@ -36,6 +45,7 @@ async fn show_welcome(
             short_name,
             time: time_text(remaining),
             words,
+            seconds: remaining.as_secs(),
         }
         .render()
         .unwrap()
@@ -77,11 +87,15 @@ mod tests {
             .unwrap()
     }
 
-    async fn visit(app: &Router, ip: [u8; 4]) -> String {
-        let request = request_from("/", ip);
+    async fn open(app: &Router, path: &str, ip: [u8; 4]) -> String {
+        let request = request_from(path, ip);
         let response = app.clone().oneshot(request).await.unwrap();
         let body = to_bytes(response.into_body(), 100000).await.unwrap();
         String::from_utf8(body.to_vec()).unwrap()
+    }
+
+    async fn visit(app: &Router, ip: [u8; 4]) -> String {
+        open(app, "/", ip).await
     }
 
     #[tokio::test]
@@ -134,6 +148,7 @@ mod tests {
 
         let ben = visit(&app, [127, 0, 0, 2]).await;
         assert!(ben.contains("1 hr 30 min"));
+        assert!(ben.contains("data-seconds=\"5400\""));
         assert!(!ben.contains("Maghulog og sensilyo"));
 
         let ana = visit(&app, [127, 0, 0, 1]).await;
@@ -163,5 +178,33 @@ mod tests {
         let html = visit(&app, [127, 0, 0, 1]).await;
         assert!(html.contains("Maghulog og sensilyo"));
         assert!(!html.contains("Nahabilin nga oras"));
+    }
+
+    #[tokio::test]
+    async fn each_phone_is_told_its_own_seconds() {
+        let portal = test_portal();
+        let app = app(portal.clone());
+        let expires = NaiveDate::from_ymd_opt(2027, 1, 30).unwrap();
+
+        visit(&app, [127, 0, 0, 1]).await; // Ana = Mangga-1
+        visit(&app, [127, 0, 0, 2]).await; // Ben = Saging-2
+        portal
+            .lock()
+            .unwrap()
+            .add_time("Saging-2", Duration::from_mins(90), expires)
+            .unwrap();
+
+        assert_eq!(open(&app, "/time", [127, 0, 0, 2]).await, "5400");
+        assert_eq!(open(&app, "/time", [127, 0, 0, 1]).await, "0");
+
+        portal.lock().unwrap().tick(Duration::from_mins(10));
+        assert_eq!(open(&app, "/time", [127, 0, 0, 2]).await, "4800");
+    }
+
+    #[tokio::test]
+    async fn asking_for_the_time_gives_no_name() {
+        let app = test_app();
+        assert_eq!(open(&app, "/time", [127, 0, 0, 1]).await, "0");
+        assert!(visit(&app, [127, 0, 0, 2]).await.contains("Mangga-1"));
     }
 }

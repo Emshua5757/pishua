@@ -5,8 +5,11 @@
 
 <section class="card left">
   <p>{{ words.time_left }}</p>
-  <strong>{{ time }}</strong>
+  <strong id="time" data-seconds="{{ seconds }}">{{ time }}</strong>
 </section>
 
 <button class="btn" type="button">{{ words.add_time }}</button>
+
+<script>{% include "ask_pi.js" %}</script>
+<script>{% include "time.js" %}</script>
 {% endblock %}
