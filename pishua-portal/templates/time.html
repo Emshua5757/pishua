@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>{{ words.hello }}, {{ short_name }}!</h1>
+
+<section class="card left">
+  <p>{{ words.time_left }}</p>
+  <strong>{{ time }}</strong>
+</section>
+
+<button class="btn" type="button">{{ words.add_time }}</button>
+{% endblock %}

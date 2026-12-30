@@ -139,3 +139,53 @@ h1 {
   font-size: 15px;
   box-shadow: 0 0 0 1.5px #b08d3f;
 }
+
+/* The time that is left */
+.left {
+  padding: 26px 18px 28px;
+  text-align: center;
+}
+
+.left p {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--soft);
+}
+
+.left strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -1.5px;
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+}
+
+/* A plain big button */
+.btn {
+  display: block;
+  width: 100%;
+  margin-top: 20px;
+  padding: 19px 16px;
+  border: 0;
+  border-radius: var(--corners);
+  background: var(--main);
+  color: #ffffff;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 6px 0 var(--main-dark);
+}
+
+.btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 var(--main-dark);
+}
+
+.btn:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}

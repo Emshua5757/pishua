@@ -9,6 +9,8 @@ use axum::routing::get;
 
 use crate::language::Language;
 use crate::portal::Portal;
+use crate::time_page::TimePage;
+use crate::time_text::time_text;
 use crate::welcome::WelcomePage;
 
 pub fn app(portal: SharedPortal) -> Router {
@@ -22,15 +24,24 @@ async fn show_welcome(
     ConnectInfo(address): ConnectInfo<SocketAddr>,
 ) -> Html<String> {
     let ip = address.ip().to_string();
-    let short_name = portal.lock().unwrap().recognize(&ip);
-    Html(
-        WelcomePage {
+    let (short_name, remaining) = {
+        let mut portal = portal.lock().unwrap();
+        (portal.recognize(&ip), portal.remaining(&ip))
+    };
+    let words = Language::Ceb.words();
+    let html = if remaining.is_zero() {
+        WelcomePage { short_name, words }.render().unwrap()
+    } else {
+        TimePage {
             short_name,
-            words: Language::Ceb.words(),
+            time: time_text(remaining),
+            words,
         }
         .render()
-        .unwrap(),
-    )
+        .unwrap()
+    };
+
+    Html(html)
 }
 
 pub type SharedPortal = Arc<Mutex<Portal>>;
@@ -41,16 +52,22 @@ mod tests {
         body::{Body, to_bytes},
         http::{Request, StatusCode},
     };
+    use std::time::Duration;
+
+    use chrono::NaiveDate;
     use tower::ServiceExt;
 
     use super::*;
 
-    fn test_app() -> Router {
-        let portal = Arc::new(Mutex::new(Portal::new(crate::settings::Settings {
+    fn test_portal() -> SharedPortal {
+        Arc::new(Mutex::new(Portal::new(crate::settings::Settings {
             download_kbps: 8000,
             upload_kbps: 3000,
-        })));
-        app(portal)
+        })))
+    }
+
+    fn test_app() -> Router {
+        app(test_portal())
     }
 
     fn request_from(path: &str, ip: [u8; 4]) -> Request<Body> {
@@ -99,5 +116,52 @@ mod tests {
         let request = Request::get("/hello").body(Body::empty()).unwrap();
         let response = test_app().oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn a_phone_with_time_sees_its_time() {
+        let portal = test_portal();
+        let app = app(portal.clone());
+        let expires = NaiveDate::from_ymd_opt(2027, 1, 30).unwrap();
+
+        visit(&app, [127, 0, 0, 1]).await; // Ana = Mangga-1
+        visit(&app, [127, 0, 0, 2]).await; // Ben = Saging-2
+        portal
+            .lock()
+            .unwrap()
+            .add_time("Saging-2", Duration::from_mins(90), expires)
+            .unwrap();
+
+        let ben = visit(&app, [127, 0, 0, 2]).await;
+        assert!(ben.contains("1 hr 30 min"));
+        assert!(!ben.contains("Maghulog og sensilyo"));
+
+        let ana = visit(&app, [127, 0, 0, 1]).await;
+        assert!(ana.contains("Maghulog og sensilyo"));
+        assert!(!ana.contains("Nahabilin nga oras"));
+    }
+
+    #[tokio::test]
+    async fn the_first_page_comes_back_when_the_time_is_gone() {
+        let portal = test_portal();
+        let app = app(portal.clone());
+        let expires = NaiveDate::from_ymd_opt(2027, 1, 30).unwrap();
+
+        visit(&app, [127, 0, 0, 1]).await; // Ana = Mangga-1
+        portal
+            .lock()
+            .unwrap()
+            .add_time("Mangga-1", Duration::from_mins(10), expires)
+            .unwrap();
+
+        portal.lock().unwrap().tick(Duration::from_mins(9));
+        let html = visit(&app, [127, 0, 0, 1]).await;
+        assert!(html.contains("1 min"));
+        assert!(!html.contains("Maghulog og sensilyo"));
+
+        portal.lock().unwrap().tick(Duration::from_mins(1));
+        let html = visit(&app, [127, 0, 0, 1]).await;
+        assert!(html.contains("Maghulog og sensilyo"));
+        assert!(!html.contains("Nahabilin nga oras"));
     }
 }
