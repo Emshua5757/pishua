@@ -46,7 +46,10 @@ mod tests {
     use super::*;
 
     fn test_app() -> Router {
-        let portal = Arc::new(Mutex::new(Portal::new()));
+        let portal = Arc::new(Mutex::new(Portal::new(crate::settings::Settings {
+            download_kbps: 8000,
+            upload_kbps: 3000,
+        })));
         app(portal)
     }
 
