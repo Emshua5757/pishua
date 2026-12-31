@@ -3,13 +3,14 @@ use std::sync::{Arc, Mutex};
 
 use askama::Template;
 use axum::Router;
-use axum::extract::{ConnectInfo, State};
+use axum::extract::{ConnectInfo, Query, State, rejection::QueryRejection};
 use axum::middleware::from_fn_with_state;
 use axum::response::Html;
 use axum::routing::get;
 
 use crate::cashier;
 use crate::language::Language;
+use crate::omada::Arrival;
 use crate::portal::Portal;
 use crate::time_page::TimePage;
 use crate::time_text::time_text;
@@ -38,17 +39,24 @@ async fn tell_time(
     ConnectInfo(address): ConnectInfo<SocketAddr>,
 ) -> String {
     let ip = address.ip().to_string();
-    portal.lock().unwrap().remaining(&ip).as_secs().to_string()
+    let portal = portal.lock().unwrap();
+    let mac = portal.mac_of(&ip);
+    portal.remaining(&mac).as_secs().to_string()
 }
 
 async fn show_welcome(
     State(portal): State<SharedPortal>,
     ConnectInfo(address): ConnectInfo<SocketAddr>,
+    arrival: Result<Query<Arrival>, QueryRejection>,
 ) -> Html<String> {
     let ip = address.ip().to_string();
     let (short_name, remaining) = {
         let mut portal = portal.lock().unwrap();
-        (portal.recognize(&ip), portal.remaining(&ip))
+        if let Ok(Query(arrival)) = arrival {
+            portal.arrive(&ip, arrival);
+        }
+        let mac = portal.mac_of(&ip);
+        (portal.recognize(&mac), portal.remaining(&mac))
     };
     let words = Language::Ceb.words();
     let html = if remaining.is_zero() {
@@ -439,5 +447,50 @@ mod tests {
         let (status, set_cookie, _) = post_pin(&app, "222222").await;
         assert_eq!(status, StatusCode::SEE_OTHER);
         assert!(set_cookie.starts_with("cashier="));
+    }
+
+    fn arrival_path(mac: &str, ip: &str) -> String {
+        format!(
+            "/?clientMac={mac}&clientIp={ip}&t=1767190000&site=5f01&redirectUrl=http%3A%2F%2Fexample.com&apMac=AA-00-00-00-00-01&ssidName=Test%20Wi-Fi&radioId=0"
+        )
+    }
+
+    #[tokio::test]
+    async fn omada_says_which_device_it_is() {
+        let app = test_app();
+
+        // Ana arrives from 10.0.0.5, then moves to 10.0.0.6
+        let ana_1 = open(
+            &app,
+            &arrival_path("aa-aa-aa-aa-aa-aa", "10.0.0.5"),
+            [10, 0, 0, 5],
+        )
+        .await;
+        assert!(ana_1.contains("Mangga-1"));
+        let ana_2 = open(
+            &app,
+            &arrival_path("AA-AA-AA-AA-AA-AA", "10.0.0.6"),
+            [10, 0, 0, 6],
+        )
+        .await;
+        assert!(ana_2.contains("Mangga-1"));
+
+        // Ben gets 10.0.0.5
+        let ben = open(
+            &app,
+            &arrival_path("bb-bb-bb-bb-bb-bb", "10.0.0.5"),
+            [10, 0, 0, 5],
+        )
+        .await;
+        assert!(ben.contains("Saging-2"));
+
+        // Sell 5 pesos to Mangga-1
+        let (status, _) = sell(&app, "Mangga-1", 5, [127, 0, 0, 1]).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert_eq!(open(&app, "/time", [10, 0, 0, 6]).await, "3600");
+        assert_eq!(open(&app, "/time", [10, 0, 0, 5]).await, "0");
+
+        // Plain "/" from 10.0.0.6 is still Ana
+        assert!(visit(&app, [10, 0, 0, 6]).await.contains("Mangga-1"));
     }
 }

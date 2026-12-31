@@ -21,6 +21,7 @@ async fn main() {
         upload_kbps: 3000,
         days_to_use: 30,
         cashier_network: "127.0.0.0/8".parse().unwrap(),
+        pause_after: Duration::ZERO,
         rates: vec![
             Rate {
                 pesos: 1,
