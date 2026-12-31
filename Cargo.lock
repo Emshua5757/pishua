@@ -931,7 +931,7 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pishua-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "enumset",
@@ -939,7 +939,7 @@ dependencies = [
 
 [[package]]
 name = "pishua-portal"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "askama",
  "axum",

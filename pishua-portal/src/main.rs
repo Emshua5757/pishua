@@ -22,6 +22,7 @@ fn required_env(name: &str) -> String {
 
 #[tokio::main]
 async fn main() {
+    println!("PiShua {}", env!("CARGO_PKG_VERSION"));
     let cashier_network = std::env::var("PISHUA_CASHIER_NETWORK")
         .unwrap_or_else(|_| "127.0.0.0/8".to_string())
         .parse()
