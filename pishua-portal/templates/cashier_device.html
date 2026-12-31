@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}{{ device.short_name }}{% endblock %}
+
+{% block content %}
+<a class="back" href="/cashier">&larr; {{ words.back }}</a>
+<h1>{{ device.short_name }}</h1>
+
+<section class="card left">
+  <p>{{ words.time_left }}</p>
+  <strong>{{ device.time }}</strong>
+</section>
+
+<form class="prices" id="prices" method="post">
+  <h2>{{ words.add_time }}</h2>
+  {% for price in prices %}
+  <button name="pesos" value="{{ price.pesos }}">
+    <strong>&#8369;{{ price.pesos }}</strong>
+    <small>{{ price.time }}</small>
+  </button>
+  {% endfor %}
+</form>
+
+<script>{% include "cashier.js" %}</script>
+{% endblock %}

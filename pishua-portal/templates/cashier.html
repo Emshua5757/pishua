@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}{{ words.choose_name }}{% endblock %}
+
+{% block content %}
+<h1>{{ words.choose_name }}</h1>
+
+{% if devices.is_empty() %}
+<p class="say">{{ words.no_devices }}</p>
+{% else %}
+<ul class="card">
+  {% for device in devices %}
+  <li>
+    <a class="row device" href="/cashier/{{ device.short_name }}">
+      <strong>{{ device.short_name }}</strong>
+      <span>{{ device.time }}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<script>{% include "ask_pi.js" %}</script>
+<script>{% include "cashier_list.js" %}</script>
+{% endblock %}

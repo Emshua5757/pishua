@@ -7,6 +7,7 @@ use axum::extract::{ConnectInfo, State};
 use axum::response::Html;
 use axum::routing::get;
 
+use crate::cashier;
 use crate::language::Language;
 use crate::portal::Portal;
 use crate::time_page::TimePage;
@@ -17,6 +18,11 @@ pub fn app(portal: SharedPortal) -> Router {
     Router::new()
         .route("/", get(show_welcome))
         .route("/time", get(tell_time))
+        .route("/cashier", get(cashier::show_devices))
+        .route(
+            "/cashier/{short_name}",
+            get(cashier::show_device).post(cashier::sell_time),
+        )
         .with_state(portal)
 }
 
@@ -203,5 +209,97 @@ mod tests {
         let app = test_app();
         assert_eq!(open(&app, "/time", [127, 0, 0, 1]).await, "0");
         assert!(visit(&app, [127, 0, 0, 2]).await.contains("Mangga-1"));
+    }
+
+    #[tokio::test]
+    async fn the_cashier_sees_the_devices() {
+        let portal = test_portal();
+        let app = app(portal.clone());
+        let today = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+
+        let empty = open(&app, "/cashier", [127, 0, 0, 1]).await;
+        assert!(empty.contains("Wala pay ni-connect"));
+
+        visit(&app, [127, 0, 0, 1]).await; // Mangga-1
+        visit(&app, [127, 0, 0, 2]).await; // Saging-2
+        portal.lock().unwrap().sell("Mangga-1", 20, today).unwrap();
+
+        let html = open(&app, "/cashier", [127, 0, 0, 1]).await;
+        assert!(html.find("Saging-2").unwrap() < html.find("Mangga-1").unwrap());
+        assert!(html.contains("5 hr"));
+        assert!(!html.contains("Wala pay ni-connect"));
+    }
+
+    #[tokio::test]
+    async fn one_device_shows_its_time_and_the_prices() {
+        let portal = test_portal();
+        let app = app(portal.clone());
+        let today = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+
+        visit(&app, [127, 0, 0, 1]).await; // Mangga-1
+        {
+            let mut p = portal.lock().unwrap();
+            p.sell("Mangga-1", 1, today).unwrap();
+            p.sell("Mangga-1", 5, today).unwrap();
+        }
+
+        let html = open(&app, "/cashier/Mangga-1", [127, 0, 0, 1]).await;
+        assert!(html.contains("1 hr 10 min"));
+        assert!(html.contains("value=\"1\""));
+        assert!(html.contains("value=\"5\""));
+        assert!(html.contains("value=\"10\""));
+        assert!(html.contains("value=\"20\""));
+        assert!(html.contains("5 hr"));
+    }
+
+    #[tokio::test]
+    async fn an_unknown_device_is_not_found() {
+        let app = test_app();
+        let request = request_from("/cashier/Ubas-99", [127, 0, 0, 1]);
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    async fn sell(app: &Router, name: &str, pesos: u32) -> (StatusCode, String) {
+        let request = Request::post(format!("/cashier/{name}"))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(format!("pesos={pesos}")))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let location = response
+            .headers()
+            .get("location")
+            .map(|v| v.to_str().unwrap().to_string())
+            .unwrap_or_default();
+        (status, location)
+    }
+
+    #[tokio::test]
+    async fn a_sale_gives_time_and_goes_back_to_the_device() {
+        let app = test_app();
+        visit(&app, [127, 0, 0, 1]).await; // Mangga-1
+        visit(&app, [127, 0, 0, 2]).await; // Saging-2
+
+        let (status, location) = sell(&app, "Saging-2", 5).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert_eq!(location, "/cashier/Saging-2");
+
+        assert_eq!(open(&app, "/time", [127, 0, 0, 2]).await, "3600");
+        assert_eq!(open(&app, "/time", [127, 0, 0, 1]).await, "0");
+    }
+
+    #[tokio::test]
+    async fn a_wrong_price_or_device_is_refused() {
+        let app = test_app();
+        visit(&app, [127, 0, 0, 1]).await; // Mangga-1SS
+
+        let (status, _) = sell(&app, "Mangga-1", 3).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let (status, _) = sell(&app, "Ubas-99", 5).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        assert_eq!(open(&app, "/time", [127, 0, 0, 1]).await, "0");
     }
 }

@@ -6,7 +6,7 @@ hello = "Hello"
 seconds = "seconds"
 
 # First page
-your_name = "This is your phone's name here"
+your_name = "This is your name here"
 insert_coin = "Insert coin"
 insert_coin_small = "Get online right away"
 
@@ -29,3 +29,12 @@ add_time = "Add time"
 time_ran_out = "Your time ran out"
 thank_you = "Thank you"
 drop_again = "Drop another coin to get back online."
+
+# Cashier pages
+choose_name = "Choose the name"
+no_devices = "Nobody has connected yet"
+back = "Back"
+enter_pin = "Enter the PIN"
+open = "Open"
+wrong_pin = "Wrong PIN"
+too_many_tries = "Too many wrong tries. Wait one minute."

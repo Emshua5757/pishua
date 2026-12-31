@@ -17,15 +17,25 @@ function secondsLeft() {
   return Math.max(0, startSeconds - passed);
 }
 
-let timer = null;
+let reloading = false;
+
+async function reloadWhenPiAnswers() {
+  if (reloading) return;
+  reloading = true;
+  const seconds = await askPi();
+  if (seconds !== null) {
+    location.reload();
+  } else {
+    reloading = false;
+  }
+}
 
 function update() {
   const left = secondsLeft();
   timeEl.textContent = timeText(left);
 
   if (left === 0) {
-    clearInterval(timer);
-    setTimeout(() => location.reload(), 1000);
+    setTimeout(reloadWhenPiAnswers, 1000);
   }
 }
 
@@ -34,10 +44,14 @@ async function correct() {
   if (seconds === null) return;
   startSeconds = seconds;
   startedAt = Date.now();
+  if (seconds === 0) {
+    location.reload();
+    return;
+  }
   update();
 }
 
-timer = setInterval(update, 1000);
+setInterval(update, 1000);
 setInterval(correct, 10000);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) update();

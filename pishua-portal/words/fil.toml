@@ -6,7 +6,7 @@ hello = "Kumusta"
 seconds = "segundo"
 
 # First page
-your_name = "Ito ang pangalan ng phone mo"
+your_name = "Ito ang pangalan mo dito"
 insert_coin = "Maghulog ng barya"
 insert_coin_small = "Insert coin"
 
@@ -29,3 +29,12 @@ add_time = "Magdagdag ng oras"
 time_ran_out = "Ubos na ang oras mo"
 thank_you = "Salamat"
 drop_again = "Maghulog lang ulit para maka-online."
+
+# Cashier pages
+choose_name = "Piliin ang pangalan"
+no_devices = "Wala pang naka-connect"
+back = "Bumalik"
+enter_pin = "Ilagay ang PIN"
+open = "Pasok"
+wrong_pin = "Mali ang PIN"
+too_many_tries = "Masyado nang maraming mali. Maghintay ng isang minuto."

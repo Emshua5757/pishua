@@ -28,6 +28,14 @@ pub struct Words {
     pub time_ran_out: String,
     pub thank_you: String,
     pub drop_again: String,
+    // Cashier Pages
+    pub choose_name: String,
+    pub no_devices: String,
+    pub back: String,
+    pub enter_pin: String,
+    pub open: String,
+    pub wrong_pin: String,
+    pub too_many_tries: String,
 }
 
 #[derive(Clone)]

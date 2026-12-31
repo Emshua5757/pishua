@@ -6,7 +6,7 @@ edition = "2024"
 [dependencies]
 askama = "0.16.1"
 axum = "0.8.9"
-chrono = { version = "0.4.46", default-features = false }
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 pishua-core = { version = "0.1.0", path = "../pishua-core" }
 serde = { version = "1.0.230", features = ["derive"] }
 tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread", "time"] }

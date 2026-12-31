@@ -1,3 +1,4 @@
+pub mod cashier;
 pub mod clock;
 pub mod language;
 pub mod portal;
