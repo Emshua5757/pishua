@@ -69,6 +69,9 @@ impl Session {
     pub fn resume(&mut self, pause_reason: PauseReason) {
         self.time.resume(pause_reason);
     }
+    pub fn is_paused_for(&self, pause_reason: PauseReason) -> bool {
+        self.time.is_paused_for(pause_reason)
+    }
     pub fn set_speed(&mut self, download_kbps: u32, upload_kbps: u32) {
         self.download_kbps = download_kbps;
         self.upload_kbps = upload_kbps;

@@ -30,6 +30,12 @@ time_ran_out = "Nahurot na ang imong oras"
 thank_you = "Salamat"
 drop_again = "Maghulog lang og balik para mo-online."
 
+# Pause
+pause = "I-pause sa"
+paused = "Naka-pause ang imong oras"
+paused_say = "Dili ni mokunhod. Walay internet hangtod mopadayon ka."
+resume = "Padayon"
+
 # Cashier pages
 choose_name = "Pilia ang ngalan"
 no_devices = "Wala pay ni-connect"

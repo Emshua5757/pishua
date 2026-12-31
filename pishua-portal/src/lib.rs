@@ -4,6 +4,7 @@ pub mod clock;
 pub mod door;
 pub mod language;
 pub mod omada;
+pub mod paused_page;
 pub mod portal;
 pub mod server;
 pub mod settings;

@@ -30,6 +30,12 @@ time_ran_out = "Your time ran out"
 thank_you = "Thank you"
 drop_again = "Drop another coin to get back online."
 
+# Pause
+pause = "Pause my time"
+paused = "Your time is paused"
+paused_say = "It won't go down. There's no internet until you continue."
+resume = "Continue"
+
 # Cashier pages
 choose_name = "Choose the name"
 no_devices = "Nobody has connected yet"

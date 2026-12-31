@@ -128,6 +128,32 @@ impl Portal {
         }
     }
 
+    pub fn pause(&mut self, mac: &str) {
+        if let Some(device) = self.devices.find_by_mac(mac)
+            && let Some(session) = self.sessions.get_mut(&device.id)
+            && !session.remaining().is_zero()
+        {
+            session.pause(PauseReason::Customer);
+        }
+    }
+
+    pub fn resume(&mut self, mac: &str) {
+        if let Some(device) = self.devices.find_by_mac(mac)
+            && let Some(session) = self.sessions.get_mut(&device.id)
+        {
+            session.resume(PauseReason::Customer);
+        }
+    }
+
+    pub fn is_paused(&self, mac: &str) -> bool {
+        if let Some(device) = self.devices.find_by_mac(mac)
+            && let Some(session) = self.sessions.get(&device.id)
+        {
+            return session.is_paused_for(PauseReason::Customer);
+        }
+        false
+    }
+
     pub fn device(&self, short_name: &str) -> Option<DeviceTime> {
         let device = self.devices.find_by_short_name(short_name)?;
         Some(DeviceTime {
@@ -170,12 +196,14 @@ impl Portal {
                 continue;
             }
             let mac = pass.mac.to_ascii_uppercase();
-            let has_time = self
+            let keep_open = self
                 .devices
                 .find_by_mac(&mac)
                 .and_then(|d| self.sessions.get(&d.id))
-                .is_some_and(|s| !s.remaining().is_zero());
-            if has_time {
+                .is_some_and(|s| {
+                    !s.remaining().is_zero() && !s.is_paused_for(PauseReason::Customer)
+                });
+            if keep_open {
                 valid_macs.insert(mac);
             } else {
                 close.push(pass.id.clone());
@@ -645,5 +673,96 @@ mod tests {
             portal.remaining("AA-AA-AA-AA-AA-01"),
             Duration::from_mins(41)
         );
+    }
+
+    #[test]
+    fn a_pause_keeps_the_time() {
+        let mut portal = door_portal();
+        let ana = "AA-AA-AA-AA-AA-01";
+        portal.pause(ana);
+        portal.pause(ana);
+        assert!(portal.is_paused(ana));
+
+        portal.tick(Duration::from_mins(20));
+        assert_eq!(portal.remaining(ana), Duration::from_hours(1));
+
+        portal.resume(ana);
+        assert!(!portal.is_paused(ana));
+        portal.tick(Duration::from_mins(20));
+        assert_eq!(portal.remaining(ana), Duration::from_mins(40));
+    }
+
+    #[test]
+    fn only_someone_with_time_can_pause() {
+        let mut portal = door_portal();
+        let ana = "AA-AA-AA-AA-AA-01";
+        let ben = "BB-BB-BB-BB-BB-02";
+
+        portal.pause(ben);
+        portal.pause("FF-FF-FF-FF-FF-FF");
+        assert!(!portal.is_paused(ben));
+        assert!(!portal.is_paused(ana));
+
+        portal.tick(Duration::from_hours(1));
+        portal.pause(ana);
+        assert!(!portal.is_paused(ana));
+    }
+
+    #[test]
+    fn a_pause_closes_the_door() {
+        let mut portal = door_portal();
+        let ana = "AA-AA-AA-AA-AA-01";
+        let valid_pass = [Pass {
+            id: "ana-valid".to_string(),
+            mac: ana.to_string(),
+            valid: true,
+        }];
+        let old_pass = [Pass {
+            id: "ana-old".to_string(),
+            mac: ana.to_string(),
+            valid: false,
+        }];
+
+        portal.pause(ana);
+        let work = portal.door_work(&valid_pass);
+        assert_eq!(work.close, ["ana-valid"]);
+        assert!(work.open.is_empty());
+
+        let work = portal.door_work(&old_pass);
+        assert!(work.close.is_empty());
+        assert!(work.open.is_empty());
+
+        portal.resume(ana);
+        let work = portal.door_work(&old_pass);
+        assert_eq!(work.open.len(), 1);
+        assert_eq!(work.open[0].device.client_mac, ana);
+    }
+
+    #[test]
+    fn coming_back_does_not_end_a_pause() {
+        let mut portal = door_portal();
+        let ana = "AA-AA-AA-AA-AA-01";
+        let ana_online = [Online {
+            mac: ana.to_string(),
+            ip: "10.0.0.1".to_string(),
+        }];
+
+        portal.note_online(&[], Duration::from_mins(30));
+        assert!(!portal.is_paused(ana));
+
+        portal.note_online(&ana_online, Duration::from_mins(1));
+        portal.pause(ana);
+        assert!(portal.is_paused(ana));
+
+        portal.note_online(&[], Duration::from_mins(30));
+        portal.note_online(&ana_online, Duration::from_mins(1));
+        assert!(portal.is_paused(ana));
+
+        portal.tick(Duration::from_mins(20));
+        assert_eq!(portal.remaining(ana), Duration::from_hours(1));
+
+        portal.resume(ana);
+        portal.tick(Duration::from_mins(20));
+        assert_eq!(portal.remaining(ana), Duration::from_mins(40));
     }
 }

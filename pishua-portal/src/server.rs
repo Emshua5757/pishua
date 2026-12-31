@@ -5,12 +5,13 @@ use askama::Template;
 use axum::Router;
 use axum::extract::{ConnectInfo, Query, State, rejection::QueryRejection};
 use axum::middleware::from_fn_with_state;
-use axum::response::Html;
-use axum::routing::get;
+use axum::response::{Html, Redirect};
+use axum::routing::{get, post};
 
 use crate::cashier;
 use crate::language::Language;
 use crate::omada::Arrival;
+use crate::paused_page::PausedPage;
 use crate::portal::Portal;
 use crate::time_page::TimePage;
 use crate::time_text::time_text;
@@ -31,7 +32,31 @@ pub fn app(portal: SharedPortal) -> Router {
         .route_layer(from_fn_with_state(portal.clone(), cashier::check_network))
         .route("/", get(show_welcome))
         .route("/time", get(tell_time))
+        .route("/pause", post(pause_time))
+        .route("/resume", post(resume_time))
         .with_state(portal)
+}
+
+async fn pause_time(
+    State(portal): State<SharedPortal>,
+    ConnectInfo(address): ConnectInfo<SocketAddr>,
+) -> Redirect {
+    let ip = address.ip().to_string();
+    let mut portal = portal.lock().unwrap();
+    let mac = portal.mac_of(&ip);
+    portal.pause(&mac);
+    Redirect::to("/")
+}
+
+async fn resume_time(
+    State(portal): State<SharedPortal>,
+    ConnectInfo(address): ConnectInfo<SocketAddr>,
+) -> Redirect {
+    let ip = address.ip().to_string();
+    let mut portal = portal.lock().unwrap();
+    let mac = portal.mac_of(&ip);
+    portal.resume(&mac);
+    Redirect::to("/")
 }
 
 async fn tell_time(
@@ -50,17 +75,29 @@ async fn show_welcome(
     arrival: Result<Query<Arrival>, QueryRejection>,
 ) -> Html<String> {
     let ip = address.ip().to_string();
-    let (short_name, remaining) = {
+    let (short_name, remaining, paused) = {
         let mut portal = portal.lock().unwrap();
         if let Ok(Query(arrival)) = arrival {
             portal.arrive(&ip, arrival);
         }
         let mac = portal.mac_of(&ip);
-        (portal.recognize(&mac), portal.remaining(&mac))
+        (
+            portal.recognize(&mac),
+            portal.remaining(&mac),
+            portal.is_paused(&mac),
+        )
     };
     let words = Language::Ceb.words();
     let html = if remaining.is_zero() {
         WelcomePage { short_name, words }.render().unwrap()
+    } else if paused {
+        PausedPage {
+            short_name,
+            time: time_text(remaining),
+            words,
+        }
+        .render()
+        .unwrap()
     } else {
         TimePage {
             short_name,
@@ -492,5 +529,66 @@ mod tests {
 
         // Plain "/" from 10.0.0.6 is still Ana
         assert!(visit(&app, [10, 0, 0, 6]).await.contains("Mangga-1"));
+    }
+
+    #[tokio::test]
+    async fn the_buttons_pause_and_continue() {
+        let app = test_app();
+        open(
+            &app,
+            &arrival_path("AA-AA-AA-AA-AA-01", "10.0.0.5"),
+            [10, 0, 0, 5],
+        )
+        .await; // Ana = Mangga-1
+        visit(&app, [10, 0, 0, 6]).await; // Ben = Saging-2
+        sell(&app, "Mangga-1", 5, [127, 0, 0, 1]).await;
+        sell(&app, "Saging-2", 5, [127, 0, 0, 1]).await;
+
+        let req = Request::post("/pause")
+            .extension(ConnectInfo(SocketAddr::from(([10, 0, 0, 5], 1234))))
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        assert_eq!(res.headers()["location"], "/");
+
+        let ana = visit(&app, [10, 0, 0, 5]).await;
+        assert!(ana.contains("Naka-pause ang imong oras"));
+        assert!(ana.contains("1 hr"));
+        assert!(
+            !visit(&app, [10, 0, 0, 6])
+                .await
+                .contains("Naka-pause ang imong oras")
+        );
+
+        sell(&app, "Mangga-1", 5, [127, 0, 0, 1]).await;
+        let ana = visit(&app, [10, 0, 0, 5]).await;
+        assert!(ana.contains("Naka-pause ang imong oras"));
+        assert!(ana.contains("2 hr"));
+
+        let req = Request::post("/resume")
+            .extension(ConnectInfo(SocketAddr::from(([10, 0, 0, 5], 1234))))
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        assert_eq!(res.headers()["location"], "/");
+
+        let ana = visit(&app, [10, 0, 0, 5]).await;
+        assert!(!ana.contains("Naka-pause ang imong oras"));
+        assert!(ana.contains("2 hr"));
+    }
+
+    #[tokio::test]
+    async fn opening_a_link_does_not_pause() {
+        let app = test_app();
+        for path in ["/pause", "/resume"] {
+            let res = app
+                .clone()
+                .oneshot(request_from(path, [10, 0, 0, 5]))
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::METHOD_NOT_ALLOWED);
+        }
     }
 }

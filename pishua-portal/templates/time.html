@@ -10,6 +10,10 @@
 
 <button class="btn" type="button">{{ words.add_time }}</button>
 
+<form method="post" action="/pause">
+  <button class="btn second">{{ words.pause }}</button>
+</form>
+
 <script>{% include "ask_pi.js" %}</script>
 <script>{% include "time.js" %}</script>
 {% endblock %}

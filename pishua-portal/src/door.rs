@@ -25,14 +25,17 @@ async fn one_round(
     };
 
     for pass_id in work.close {
-        if let Err(err) = omada.close(&pass_id).await {
-            eprintln!("omada close failed for {pass_id}: {err}");
+        match omada.close(&pass_id).await {
+            Ok(()) => println!("omada: closed {pass_id}"),
+            Err(err) => eprintln!("omada close failed for {pass_id}: {err}"),
         }
     }
 
     for opening in work.open {
-        if let Err(err) = omada.open(&opening).await {
-            eprintln!("omada open failed for {}: {err}", opening.device.client_mac);
+        let mac = &opening.device.client_mac;
+        match omada.open(&opening).await {
+            Ok(()) => println!("omada: opened {mac}"),
+            Err(err) => eprintln!("omada open failed for {mac}: {err}"),
         }
     }
 

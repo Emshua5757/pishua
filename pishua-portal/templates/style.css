@@ -163,6 +163,11 @@ h1 {
   text-wrap: balance;
 }
 
+/* The same card while the time is paused */
+.left.still strong {
+  color: var(--soft);
+}
+
 /* A plain big button */
 .btn {
   display: block;
@@ -188,6 +193,17 @@ h1 {
 .btn:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
+}
+
+/* The button that matters less */
+.btn.second {
+  background: var(--card);
+  color: var(--main);
+  box-shadow: 0 0 0 1px var(--line), 0 6px 0 var(--line);
+}
+
+.btn.second:active {
+  box-shadow: 0 0 0 1px var(--line), 0 2px 0 var(--line);
 }
 
 /* The cashier's list of devices */

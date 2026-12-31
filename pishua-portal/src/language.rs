@@ -28,6 +28,11 @@ pub struct Words {
     pub time_ran_out: String,
     pub thank_you: String,
     pub drop_again: String,
+    // Pause
+    pub pause: String,
+    pub paused: String,
+    pub paused_say: String,
+    pub resume: String,
     // Cashier Pages
     pub choose_name: String,
     pub no_devices: String,

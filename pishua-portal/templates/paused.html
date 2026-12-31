@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>{{ words.paused }}</h1>
+<p class="say">{{ words.paused_say }}</p>
+
+<section class="card left still">
+  <p>{{ short_name }} · {{ words.time_left }}</p>
+  <strong>{{ time }}</strong>
+</section>
+
+<form method="post" action="/resume">
+  <button class="btn">{{ words.resume }}</button>
+</form>
+{% endblock %}
