@@ -1,4 +1,5 @@
 pub mod cashier;
+pub mod cashier_lock;
 pub mod clock;
 pub mod language;
 pub mod portal;

@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use askama::Template;
 use axum::Router;
 use axum::extract::{ConnectInfo, State};
+use axum::middleware::from_fn_with_state;
 use axum::response::Html;
 use axum::routing::get;
 
@@ -16,13 +17,19 @@ use crate::welcome::WelcomePage;
 
 pub fn app(portal: SharedPortal) -> Router {
     Router::new()
-        .route("/", get(show_welcome))
-        .route("/time", get(tell_time))
         .route("/cashier", get(cashier::show_devices))
         .route(
             "/cashier/{short_name}",
             get(cashier::show_device).post(cashier::sell_time),
         )
+        .route_layer(from_fn_with_state(portal.clone(), cashier::check_pin))
+        .route(
+            "/cashier/pin",
+            get(cashier::show_pin).post(cashier::try_pin),
+        )
+        .route_layer(from_fn_with_state(portal.clone(), cashier::check_network))
+        .route("/", get(show_welcome))
+        .route("/time", get(tell_time))
         .with_state(portal)
 }
 
@@ -76,7 +83,10 @@ mod tests {
     use super::*;
 
     fn test_portal() -> SharedPortal {
-        Arc::new(Mutex::new(Portal::new(crate::settings::test_settings())))
+        Arc::new(Mutex::new(Portal::new(
+            crate::settings::test_settings(),
+            crate::cashier_lock::test_lock(),
+        )))
     }
 
     fn test_app() -> Router {
@@ -86,6 +96,7 @@ mod tests {
     fn request_from(path: &str, ip: [u8; 4]) -> Request<Body> {
         Request::get(path)
             .extension(ConnectInfo(SocketAddr::from((ip, 1234))))
+            .header("cookie", "cashier=ana-key")
             .body(Body::empty())
             .unwrap()
     }
@@ -260,8 +271,10 @@ mod tests {
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
-    async fn sell(app: &Router, name: &str, pesos: u32) -> (StatusCode, String) {
+    async fn sell(app: &Router, name: &str, pesos: u32, ip: [u8; 4]) -> (StatusCode, String) {
         let request = Request::post(format!("/cashier/{name}"))
+            .extension(ConnectInfo(SocketAddr::from((ip, 1234))))
+            .header("cookie", "cashier=ana-key")
             .header("content-type", "application/x-www-form-urlencoded")
             .body(Body::from(format!("pesos={pesos}")))
             .unwrap();
@@ -281,7 +294,7 @@ mod tests {
         visit(&app, [127, 0, 0, 1]).await; // Mangga-1
         visit(&app, [127, 0, 0, 2]).await; // Saging-2
 
-        let (status, location) = sell(&app, "Saging-2", 5).await;
+        let (status, location) = sell(&app, "Saging-2", 5, [127, 0, 0, 1]).await;
         assert_eq!(status, StatusCode::SEE_OTHER);
         assert_eq!(location, "/cashier/Saging-2");
 
@@ -292,14 +305,139 @@ mod tests {
     #[tokio::test]
     async fn a_wrong_price_or_device_is_refused() {
         let app = test_app();
-        visit(&app, [127, 0, 0, 1]).await; // Mangga-1SS
+        visit(&app, [127, 0, 0, 1]).await; // Mangga-1
 
-        let (status, _) = sell(&app, "Mangga-1", 3).await;
+        let (status, _) = sell(&app, "Mangga-1", 3, [127, 0, 0, 1]).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
-        let (status, _) = sell(&app, "Ubas-99", 5).await;
+        let (status, _) = sell(&app, "Ubas-99", 5, [127, 0, 0, 1]).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
 
         assert_eq!(open(&app, "/time", [127, 0, 0, 1]).await, "0");
+    }
+
+    #[tokio::test]
+    async fn customers_are_sent_to_the_first_page() {
+        let app = test_app();
+        visit(&app, [10, 0, 0, 5]).await; // Mangga-1
+
+        for path in ["/cashier", "/cashier/Mangga-1", "/cashier/pin"] {
+            let request = request_from(path, [10, 0, 0, 5]);
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::SEE_OTHER);
+            assert_eq!(response.headers()["location"], "/");
+        }
+
+        let (status, location) = sell(&app, "Mangga-1", 5, [10, 0, 0, 5]).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert_eq!(location, "/");
+
+        assert_eq!(open(&app, "/time", [10, 0, 0, 5]).await, "0");
+    }
+
+    #[tokio::test]
+    async fn any_device_on_the_cashier_network_gets_in() {
+        let app = test_app();
+        assert!(
+            open(&app, "/cashier", [127, 0, 0, 1])
+                .await
+                .contains("Pilia ang ngalan")
+        );
+        assert!(
+            open(&app, "/cashier", [127, 0, 0, 77])
+                .await
+                .contains("Pilia ang ngalan")
+        );
+    }
+
+    async fn post_pin(app: &Router, pin: &str) -> (StatusCode, String, String) {
+        let request = Request::post("/cashier/pin")
+            .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 1234))))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(format!("pin={pin}")))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let set_cookie = response
+            .headers()
+            .get("set-cookie")
+            .map(|v| v.to_str().unwrap().to_string())
+            .unwrap_or_default();
+        let body = to_bytes(response.into_body(), 100000).await.unwrap();
+        (
+            status,
+            set_cookie,
+            String::from_utf8(body.to_vec()).unwrap(),
+        )
+    }
+
+    #[tokio::test]
+    async fn nobody_gets_in_without_the_pin() {
+        let app = test_app();
+        visit(&app, [127, 0, 0, 1]).await; // Mangga-1
+
+        for cookie in [None, Some("cashier="), Some("cashier=made-up")] {
+            for (method, path) in [
+                ("GET", "/cashier"),
+                ("GET", "/cashier/Mangga-1"),
+                ("POST", "/cashier/Mangga-1"),
+            ] {
+                let mut builder = Request::builder()
+                    .method(method)
+                    .uri(path)
+                    .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 1234))))
+                    .header("content-type", "application/x-www-form-urlencoded");
+                if let Some(c) = cookie {
+                    builder = builder.header("cookie", c);
+                }
+                let request = builder.body(Body::from("pesos=5")).unwrap();
+                let response = app.clone().oneshot(request).await.unwrap();
+                assert_eq!(response.status(), StatusCode::SEE_OTHER);
+                assert_eq!(response.headers()["location"], "/cashier/pin");
+            }
+        }
+        assert_eq!(open(&app, "/time", [127, 0, 0, 1]).await, "0");
+    }
+
+    #[tokio::test]
+    async fn the_right_pin_opens_the_cashier() {
+        let app = test_app();
+        let (status, set_cookie, _) = post_pin(&app, "222222").await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert!(set_cookie.contains("HttpOnly"));
+        assert!(set_cookie.contains("SameSite=Strict"));
+        assert!(set_cookie.contains("Path=/cashier"));
+
+        let cookie = set_cookie.split(';').next().unwrap();
+        let request = Request::get("/cashier")
+            .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 1234))))
+            .header("cookie", cookie)
+            .body(Body::empty())
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn a_wrong_pin_says_so() {
+        let portal = test_portal();
+        let app = app(portal.clone());
+
+        for _ in 0..4 {
+            let (_, set_cookie, html) = post_pin(&app, "999999").await;
+            assert!(html.contains("Sayop ang PIN"));
+            assert!(set_cookie.is_empty());
+        }
+        let (_, set_cookie, html) = post_pin(&app, "999999").await;
+        assert!(html.contains("Huwat og usa ka minuto"));
+        assert!(set_cookie.is_empty());
+
+        let (_, set_cookie, _) = post_pin(&app, "222222").await;
+        assert!(set_cookie.is_empty());
+
+        portal.lock().unwrap().tick(Duration::from_secs(60));
+        let (status, set_cookie, _) = post_pin(&app, "222222").await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert!(set_cookie.starts_with("cashier="));
     }
 }

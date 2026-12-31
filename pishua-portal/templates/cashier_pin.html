@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}PIN{% endblock %}
+
+{% block content %}
+<form class="pin" method="post" action="/cashier/pin">
+  <h1><label for="pin">{{ words.enter_pin }}</label></h1>
+  <input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="off" required autofocus>
+  {% if !problem.is_empty() %}
+  <p class="problem" role="alert">{{ problem }}</p>
+  {% endif %}
+  <button class="btn">{{ words.open }}</button>
+</form>
+{% endblock %}

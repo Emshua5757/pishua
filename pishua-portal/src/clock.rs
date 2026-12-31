@@ -28,7 +28,10 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_clock_takes_time_away() {
         let settings = crate::settings::test_settings();
-        let portal = Arc::new(Mutex::new(Portal::new(settings)));
+        let portal = Arc::new(Mutex::new(Portal::new(
+            settings,
+            crate::cashier_lock::test_lock(),
+        )));
         portal.lock().unwrap().recognize("10.0.0.1");
         portal
             .lock()

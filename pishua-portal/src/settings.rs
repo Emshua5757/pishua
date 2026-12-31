@@ -1,3 +1,4 @@
+use ipnet::IpNet;
 use pishua_core::rates::Rate;
 
 pub struct Settings {
@@ -5,6 +6,7 @@ pub struct Settings {
     pub upload_kbps: u32,
     pub days_to_use: u64,
     pub rates: Vec<Rate>,
+    pub cashier_network: IpNet,
 }
 
 #[cfg(test)]
@@ -15,6 +17,7 @@ pub(crate) fn test_settings() -> Settings {
         download_kbps: 5000,
         upload_kbps: 1500,
         days_to_use: 30,
+        cashier_network: "127.0.0.0/8".parse().unwrap(),
         rates: vec![
             Rate {
                 pesos: 1,

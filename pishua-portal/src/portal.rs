@@ -1,4 +1,4 @@
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, net::IpAddr, time::Duration};
 
 use chrono::{Days, NaiveDate};
 use pishua_core::{
@@ -7,6 +7,7 @@ use pishua_core::{
     session::Session,
 };
 
+use crate::cashier_lock::CashierLock;
 use crate::settings::Settings;
 
 const FRUITS: &[&str] = &[
@@ -25,6 +26,7 @@ pub struct Portal {
     sessions: HashMap<u32, Session>,
     settings: Settings,
     recent: Vec<String>,
+    pub cashier_lock: CashierLock,
 }
 
 impl Portal {
@@ -33,13 +35,14 @@ impl Portal {
         format!("{fruit}-{number}")
     }
 
-    pub fn new(settings: Settings) -> Self {
+    pub fn new(settings: Settings, cashier_lock: CashierLock) -> Self {
         Self {
             devices: DeviceRegistry::new(),
             last_number: 0,
             sessions: HashMap::new(),
             settings,
             recent: Vec::new(),
+            cashier_lock,
         }
     }
 
@@ -96,6 +99,7 @@ impl Portal {
     }
 
     pub fn tick(&mut self, elapsed: Duration) {
+        self.cashier_lock.tick(elapsed);
         for session in self.sessions.values_mut() {
             session.tick(elapsed);
         }
@@ -128,6 +132,10 @@ impl Portal {
 
     pub fn rates(&self) -> &[Rate] {
         &self.settings.rates
+    }
+
+    pub fn is_cashier_address(&self, ip: IpAddr) -> bool {
+        self.settings.cashier_network.contains(&ip)
     }
 
     pub fn sell(
@@ -164,7 +172,10 @@ mod tests {
     use super::*;
 
     fn test_portal() -> Portal {
-        Portal::new(crate::settings::test_settings())
+        Portal::new(
+            crate::settings::test_settings(),
+            crate::cashier_lock::test_lock(),
+        )
     }
 
     #[test]

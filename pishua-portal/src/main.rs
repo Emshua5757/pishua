@@ -5,7 +5,13 @@ use std::{
 };
 
 use pishua_core::rates::Rate;
-use pishua_portal::{clock::run_clock, portal::Portal, server::app, settings::Settings};
+use pishua_portal::{
+    cashier_lock::{CashierLock, read_cashiers},
+    clock::run_clock,
+    portal::Portal,
+    server::app,
+    settings::Settings,
+};
 use tokio::net::TcpListener;
 
 #[tokio::main]
@@ -14,6 +20,7 @@ async fn main() {
         download_kbps: 8000,
         upload_kbps: 3000,
         days_to_use: 30,
+        cashier_network: "127.0.0.0/8".parse().unwrap(),
         rates: vec![
             Rate {
                 pesos: 1,
@@ -33,7 +40,11 @@ async fn main() {
             },
         ],
     };
-    let portal = Arc::new(Mutex::new(Portal::new(settings)));
+    let pins =
+        std::env::var("PISHUA_PINS").expect("PISHUA_PINS must be set (e.g. Ana:111111,Ben:222222)");
+    let cashiers = read_cashiers(&pins).expect("PISHUA_PINS is invalid");
+    let cashier_lock = CashierLock::new(cashiers);
+    let portal = Arc::new(Mutex::new(Portal::new(settings, cashier_lock)));
     let listener = TcpListener::bind("127.0.0.1:8080").await.unwrap();
     println!("Open http://127.0.0.1:8080");
     tokio::spawn(run_clock(portal.clone()));
