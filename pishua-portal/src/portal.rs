@@ -1,7 +1,8 @@
 use std::{collections::HashMap, time::Duration};
 
-use chrono::NaiveDate;
+use chrono::{Days, NaiveDate};
 use pishua_core::{
+    rates::Rate,
     registry::{DeviceRegistry, RegistryError},
     session::Session,
 };
@@ -23,6 +24,7 @@ pub struct Portal {
     last_number: u32,
     sessions: HashMap<u32, Session>,
     settings: Settings,
+    recent: Vec<String>,
 }
 
 impl Portal {
@@ -37,10 +39,14 @@ impl Portal {
             last_number: 0,
             sessions: HashMap::new(),
             settings,
+            recent: Vec::new(),
         }
     }
 
     pub fn recognize(&mut self, mac: &str) -> String {
+        self.recent.retain(|other| other != mac);
+        self.recent.push(mac.to_string());
+
         if let Some(device) = self.devices.find_by_mac(mac) {
             return device.short_name.clone();
         }
@@ -94,6 +100,63 @@ impl Portal {
             session.tick(elapsed);
         }
     }
+
+    pub fn device(&self, short_name: &str) -> Option<DeviceTime> {
+        let device = self.devices.find_by_short_name(short_name)?;
+        Some(DeviceTime {
+            short_name: short_name.to_string(),
+            remaining: self.remaining(&device.mac),
+        })
+    }
+
+    pub fn recent_devices(&self) -> Vec<DeviceTime> {
+        let mut list = Vec::new();
+        for mac in self.recent.iter().rev() {
+            if let Some(device) = self.devices.find_by_mac(mac) {
+                let remaining = match self.sessions.get(&device.id) {
+                    Some(session) => session.remaining(),
+                    None => Duration::ZERO,
+                };
+                list.push(DeviceTime {
+                    short_name: device.short_name.clone(),
+                    remaining,
+                })
+            };
+        }
+        list
+    }
+
+    pub fn rates(&self) -> &[Rate] {
+        &self.settings.rates
+    }
+
+    pub fn sell(
+        &mut self,
+        short_name: &str,
+        pesos: u32,
+        today: NaiveDate,
+    ) -> Result<(), SellError> {
+        let Some(rate) = self.settings.rates.iter().find(|r| r.pesos == pesos) else {
+            return Err(SellError::NoSuchPrice);
+        };
+        let time = rate.time;
+        let last_day = today + Days::new(self.settings.days_to_use);
+        if self.add_time(short_name, time, last_day).is_err() {
+            return Err(SellError::UnknownDevice);
+        }
+        Ok(())
+    }
+}
+
+pub struct DeviceTime {
+    pub short_name: String,
+    pub remaining: Duration,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SellError {
+    NoSuchPrice,
+    UnknownDevice,
 }
 
 #[cfg(test)]
@@ -101,10 +164,7 @@ mod tests {
     use super::*;
 
     fn test_portal() -> Portal {
-        Portal::new(Settings {
-            download_kbps: 5000,
-            upload_kbps: 1500,
-        })
+        Portal::new(crate::settings::test_settings())
     }
 
     #[test]
@@ -238,5 +298,69 @@ mod tests {
         portal.tick(Duration::from_mins(4));
         assert_eq!(portal.remaining("10.0.0.1"), Duration::ZERO);
         assert_eq!(portal.remaining("10.0.0.2"), Duration::ZERO);
+    }
+
+    fn names(portal: &Portal) -> Vec<String> {
+        let mut out = Vec::new();
+        for device in portal.recent_devices() {
+            out.push(device.short_name);
+        }
+        out
+    }
+
+    #[test]
+    fn the_last_visitor_is_first() {
+        let mut portal = test_portal();
+        assert!(portal.recent_devices().is_empty());
+        portal.recognize("10.0.0.1");
+        portal.recognize("10.0.0.2");
+        portal.recognize("10.0.0.3");
+        assert_eq!(names(&portal), ["Lubi-3", "Saging-2", "Mangga-1"]);
+        portal.recognize("10.0.0.1");
+        assert_eq!(names(&portal), ["Mangga-1", "Lubi-3", "Saging-2"]);
+    }
+
+    #[test]
+    fn a_sale_adds_the_time_of_that_price() {
+        let mut portal = test_portal();
+        portal.recognize("10.0.0.1");
+        portal.recognize("10.0.0.2");
+        let today = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        portal.sell("Mangga-1", 5, today).unwrap();
+        assert_eq!(portal.remaining("10.0.0.1"), Duration::from_hours(1));
+        portal.sell("Mangga-1", 20, today).unwrap();
+        assert_eq!(portal.remaining("10.0.0.1"), Duration::from_hours(6));
+        assert_eq!(portal.remaining("10.0.0.2"), Duration::ZERO);
+    }
+
+    #[test]
+    fn sold_time_expires_after_30_days() {
+        let mut portal = test_portal();
+        portal.recognize("10.0.0.1");
+        let today = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        portal.sell("Mangga-1", 5, today).unwrap();
+        let id = portal.devices.find_by_mac("10.0.0.1").unwrap().id;
+        assert_eq!(
+            portal.sessions[&id].expires_on(),
+            NaiveDate::from_ymd_opt(2027, 1, 30).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_wrong_sale_adds_nothing() {
+        let mut portal = test_portal();
+        portal.recognize("10.0.0.1");
+        let today = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        for pesos in [0, 3, 4_000_000_000] {
+            assert_eq!(
+                portal.sell("Mangga-1", pesos, today),
+                Err(SellError::NoSuchPrice)
+            );
+        }
+        assert_eq!(
+            portal.sell("Ubas-99", 5, today),
+            Err(SellError::UnknownDevice)
+        );
+        assert!(portal.sessions.is_empty());
     }
 }

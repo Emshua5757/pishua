@@ -70,10 +70,7 @@ mod tests {
     use super::*;
 
     fn test_portal() -> SharedPortal {
-        Arc::new(Mutex::new(Portal::new(crate::settings::Settings {
-            download_kbps: 8000,
-            upload_kbps: 3000,
-        })))
+        Arc::new(Mutex::new(Portal::new(crate::settings::test_settings())))
     }
 
     fn test_app() -> Router {

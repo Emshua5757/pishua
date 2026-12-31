@@ -21,16 +21,13 @@ mod tests {
     use chrono::NaiveDate;
     use std::sync::Mutex;
 
-    use crate::{portal::Portal, settings::Settings};
+    use crate::portal::Portal;
 
     use super::*;
 
     #[tokio::test(start_paused = true)]
     async fn the_clock_takes_time_away() {
-        let settings = Settings {
-            download_kbps: 8000,
-            upload_kbps: 3000,
-        };
+        let settings = crate::settings::test_settings();
         let portal = Arc::new(Mutex::new(Portal::new(settings)));
         portal.lock().unwrap().recognize("10.0.0.1");
         portal
